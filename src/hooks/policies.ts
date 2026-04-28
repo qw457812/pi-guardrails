@@ -1,7 +1,10 @@
 import { stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { parse } from "@aliou/sh";
-import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@mariozechner/pi-coding-agent";
 import type { PolicyRule, Protection, ResolvedConfig } from "../config";
 import { emitBlocked } from "../utils/events";
 import { expandGlob, hasGlobChars } from "../utils/glob-expander";
@@ -33,6 +36,7 @@ interface CompiledRule {
   protection: Protection;
   patterns: CompiledPattern[];
   allowedPatterns: CompiledPattern[];
+  requireConfirmation: boolean;
   onlyIfExists: boolean;
   blockMessage: string;
   enabled: boolean;
@@ -98,6 +102,7 @@ function compileRules(rules: PolicyRule[]): CompiledRule[] {
       protection: rule.protection,
       patterns: compileFilePatterns(normalizedPatterns),
       allowedPatterns: compileFilePatterns(normalizedAllowedPatterns),
+      requireConfirmation: rule.requireConfirmation ?? false,
       onlyIfExists: rule.onlyIfExists ?? true,
       blockMessage:
         rule.blockMessage ?? DEFAULT_BLOCK_MESSAGES[rule.protection] ?? "",
@@ -225,20 +230,25 @@ async function extractBashFileTargets(
   }
 }
 
+interface EffectivePolicy {
+  protection: Protection;
+  blockMessage: string;
+  ruleId: string;
+  requireConfirmation: boolean;
+}
+
 async function getEffectiveProtection(
   filePath: string,
   compiledRules: CompiledRule[],
   cwd: string,
-): Promise<{
-  protection: Protection;
-  blockMessage: string;
-  ruleId: string;
-} | null> {
+): Promise<EffectivePolicy | null> {
   let bestMatch: {
     protection: Protection;
     blockMessage: string;
     ruleId: string;
+    requireConfirmation: boolean;
     rank: number;
+    strictness: number;
   } | null = null;
 
   for (const rule of compiledRules) {
@@ -255,12 +265,19 @@ async function getEffectiveProtection(
     if (rule.onlyIfExists && !(await fileExists(filePath, cwd))) continue;
 
     const rank = protectionRank(rule.protection);
-    if (!bestMatch || rank > bestMatch.rank) {
+    const strictness = rule.requireConfirmation ? 0 : 1;
+    if (
+      !bestMatch ||
+      rank > bestMatch.rank ||
+      (rank === bestMatch.rank && strictness > bestMatch.strictness)
+    ) {
       bestMatch = {
         protection: rule.protection,
         blockMessage: rule.blockMessage,
         ruleId: rule.id,
+        requireConfirmation: rule.requireConfirmation,
         rank,
+        strictness,
       };
     }
   }
@@ -271,12 +288,60 @@ async function getEffectiveProtection(
     protection: bestMatch.protection,
     blockMessage: bestMatch.blockMessage,
     ruleId: bestMatch.ruleId,
+    requireConfirmation: bestMatch.requireConfirmation,
   };
 }
 
 function extractPathTarget(input: Record<string, unknown>): string[] {
   const target = String(input.file_path ?? input.path ?? "").trim();
   return target ? [target] : [];
+}
+
+function buildPolicyConfirmationMessage(
+  toolName: string,
+  filePath: string,
+  effective: EffectivePolicy,
+): string {
+  const policyReason = effective.blockMessage
+    .replace("{file}", filePath)
+    .trim();
+  const details = [
+    `Tool: ${toolName}`,
+    `Path: ${filePath}`,
+    `Rule: ${effective.ruleId}`,
+    `Protection: ${effective.protection}`,
+    "",
+    "This action matches a policy rule that requires confirmation before continuing.",
+  ];
+
+  if (policyReason) {
+    details.push("", "Policy note:", policyReason);
+  }
+
+  details.push("", "Allow this action?");
+  return details.join("\n");
+}
+
+function buildPolicyDenyReason(filePath: string, ruleId: string): string {
+  return `User denied access to protected file: ${filePath} (${ruleId})`;
+}
+
+function buildPolicyNoUiReason(filePath: string, ruleId: string): string {
+  return `Protected file access blocked (no UI to confirm): ${filePath} (${ruleId})`;
+}
+
+async function confirmPolicyAccess(
+  ctx: Pick<ExtensionContext, "hasUI" | "ui">,
+  toolName: string,
+  filePath: string,
+  effective: EffectivePolicy,
+): Promise<boolean> {
+  if (!ctx.hasUI) return false;
+
+  return ctx.ui.confirm(
+    "Protected file access",
+    buildPolicyConfirmationMessage(toolName, filePath, effective),
+  );
 }
 
 export function setupPoliciesHook(pi: ExtensionAPI, config: ResolvedConfig) {
@@ -309,6 +374,35 @@ export function setupPoliciesHook(pi: ExtensionAPI, config: ResolvedConfig) {
 
       const blockedTools = BLOCKED_TOOLS[effective.protection];
       if (!blockedTools.has(toolName)) continue;
+
+      if (effective.requireConfirmation) {
+        const confirmed = await confirmPolicyAccess(
+          ctx,
+          toolName,
+          normalizedTarget,
+          effective,
+        );
+        if (confirmed) continue;
+
+        const reason = ctx.hasUI
+          ? buildPolicyDenyReason(normalizedTarget, effective.ruleId)
+          : buildPolicyNoUiReason(normalizedTarget, effective.ruleId);
+
+        ctx.ui.notify(
+          `Blocked ${toolName} on protected file: ${normalizedTarget} (${effective.ruleId})`,
+          "warning",
+        );
+
+        emitBlocked(pi, {
+          feature: "policies",
+          toolName,
+          input: event.input,
+          reason,
+          userDenied: ctx.hasUI ? true : undefined,
+        });
+
+        return { block: true, reason };
+      }
 
       ctx.ui.notify(
         `Blocked ${toolName} on protected file: ${normalizedTarget} (${effective.ruleId})`,

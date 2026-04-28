@@ -27,7 +27,7 @@ pi install git:github.com/aliou/pi-guardrails
 
 ## What it does
 
-- **policies**: named file-protection rules with per-rule protection levels.
+- **policies**: named file-protection rules with per-rule protection levels and optional user confirmation.
 - **permission-gate**: detects dangerous bash commands and asks for confirmation.
 - **path-access**: restricts tool access to the current working directory with allow/ask/block modes.
 - **optional command explainer**: can call a small LLM to explain a dangerous command inline in the confirmation dialog.
@@ -79,6 +79,7 @@ Use `/guardrails:settings` to edit config interactively.
           { "pattern": "*.test.env" }
         ],
         "protection": "noAccess",
+        "requireConfirmation": false,
         "onlyIfExists": true
       }
     ]
@@ -112,12 +113,15 @@ Each rule has:
   - `noAccess`: block `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls`
   - `readOnly`: block `write`, `edit`, `bash`
   - `none`: explicit no protection
+- `requireConfirmation` (default false): prompt the user before allowing an action the rule would otherwise block
 - `onlyIfExists` (default true)
 - `blockMessage` with `{file}` placeholder
 - `enabled` (default true)
 
 When multiple rules match the same file, strongest protection wins:
 `noAccess > readOnly > none`.
+
+If a matching rule has `requireConfirmation: true`, guardrails asks the user before allowing the action. In non-interactive mode, confirmation-required policy matches are blocked by default.
 
 ### Add rule with AI
 

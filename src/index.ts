@@ -16,7 +16,7 @@ import { pendingWarnings } from "./utils/warnings";
  * Guardrails Extension
  *
  * Security hooks to prevent potentially dangerous operations:
- * - policies: File access policies with per-rule protection levels
+ * - policies: File access policies with per-rule protection levels and optional confirmation
  * - permission-gate: Prompts for confirmation on dangerous commands
  *
  * Toolchain features (preventBrew, preventPython, enforcePackageManager,

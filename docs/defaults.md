@@ -12,9 +12,9 @@ Home-directory defaults use `~` in patterns. During policy evaluation, guardrail
 
 Blocks access to dotenv files and similar secret-bearing files.
 
-| Protection | Only if exists |
-|------------|---------------|
-| `noAccess` | yes           |
+| Protection | Only if exists | Require confirmation |
+|------------|---------------|----------------------|
+| `noAccess` | yes           | no                   |
 
 **Patterns:**
 
@@ -43,9 +43,9 @@ Blocks access to dotenv files and similar secret-bearing files.
 
 Blocks access to SSH configuration, private keys, and related files. Disabled by default.
 
-| Protection | Only if exists | Enabled by default |
-|------------|---------------|-------------------|
-| `noAccess` | yes           | no                |
+| Protection | Only if exists | Require confirmation | Enabled by default |
+|------------|---------------|----------------------|-------------------|
+| `noAccess` | yes           | no                   | no                |
 
 **Patterns:**
 
@@ -68,9 +68,9 @@ Blocks access to SSH configuration, private keys, and related files. Disabled by
 
 Blocks access to a small set of known sensitive config directories that commonly store credentials, tokens, or encrypted material. Disabled by default — enable it if these tools are installed and you want to protect them.
 
-| Protection | Only if exists | Enabled by default |
-|------------|---------------|-------------------|
-| `noAccess` | yes           | no                |
+| Protection | Only if exists | Require confirmation | Enabled by default |
+|------------|---------------|----------------------|-------------------|
+| `noAccess` | yes           | no                   | no                |
 
 **Patterns:**
 
@@ -87,9 +87,9 @@ Blocks access to a small set of known sensitive config directories that commonly
 
 Blocks access to GPG/GnuPG private keys, keyrings, and configuration. Disabled by default.
 
-| Protection | Only if exists | Enabled by default |
-|------------|---------------|-------------------|
-| `noAccess` | yes           | no                |
+| Protection | Only if exists | Require confirmation | Enabled by default |
+|------------|---------------|----------------------|-------------------|
+| `noAccess` | yes           | no                   | no                |
 
 **Patterns:**
 

@@ -754,6 +754,13 @@ class ScopePickerSubmenu implements Component {
   }
 }
 
+function summarizePolicyRule(rule: PolicyRule): string {
+  const summary: string[] = [rule.protection];
+  if (rule.requireConfirmation) summary.push("confirm");
+  summary.push(rule.enabled === false ? "disabled" : "enabled");
+  return summary.join(", ");
+}
+
 function createPolicyRuleEditor(options: {
   index: number;
   theme: SettingsListTheme;
@@ -823,6 +830,19 @@ function createPolicyRuleEditor(options: {
       getValue: () => getRule()?.enabled !== false,
       setValue: (value) => {
         updateRule((rule) => ({ ...rule, enabled: value }));
+      },
+      trueLabel: "on",
+      falseLabel: "off",
+    },
+    {
+      id: "requireConfirmation",
+      type: "boolean",
+      label: "Require confirmation",
+      description:
+        "Prompt the user before allowing an action this policy would otherwise block (ignored when protection=none)",
+      getValue: () => getRule()?.requireConfirmation === true,
+      setValue: (value) => {
+        updateRule((rule) => ({ ...rule, requireConfirmation: value }));
       },
       trueLabel: "on",
       falseLabel: "off",
@@ -948,7 +968,7 @@ function createPolicyRuleEditor(options: {
     getDoneSummary: () => {
       const rule = getRule();
       if (!rule) return "deleted";
-      return `${rule.protection}, ${rule.enabled === false ? "disabled" : "enabled"}`;
+      return summarizePolicyRule(rule);
     },
   });
 }
@@ -1035,6 +1055,7 @@ export function registerGuardrailsSettings(pi: ExtensionAPI): void {
           description: "",
           patterns: draft.patterns,
           protection: draft.protection,
+          requireConfirmation: false,
           onlyIfExists: true,
           enabled: true,
         });
@@ -1187,7 +1208,7 @@ export function registerGuardrailsSettings(pi: ExtensionAPI): void {
             id: `policies.rules.${index}`,
             label: `  ${label}`,
             description: rule.description?.trim() || "No description",
-            currentValue: `${rule.protection}, ${rule.enabled === false ? "disabled" : "enabled"}`,
+            currentValue: summarizePolicyRule(rule),
             submenu: (_val: string, submenuDone: (v?: string) => void) =>
               openPolicyEditor(index, submenuDone),
           };

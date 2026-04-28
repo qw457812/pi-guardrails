@@ -45,6 +45,8 @@ export interface PolicyRule {
   allowedPatterns?: PatternConfig[];
   /** Protection level. */
   protection: Protection;
+  /** Prompt before allowing a blocked action. Default false. */
+  requireConfirmation?: boolean;
   /** Block only when file exists on disk. Default true. */
   onlyIfExists?: boolean;
   /** Message shown when blocked; supports {file} placeholder. */
